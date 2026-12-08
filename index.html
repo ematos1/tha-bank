@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tha Bank — Study Economy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#0f1b2d;--panel:#16263c;--line:#2a3f5c;--text:#e8edf4;--mute:#8da0b8;--brass:#e0b04f;--ok:#5fd0a0;--bad:#ff6b6b;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--bg:#eef2f7;--panel:#fff;--line:#cdd7e4;--text:#14233a;--mute:#5a6b82;--brass:#a8741a;--ok:#14855c;--bad:#c93636;color-scheme:light}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Sora",system-ui,sans-serif;padding:20px 16px 60px}
+main{max-width:920px;margin:0 auto;display:grid;gap:16px}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 10px;color:var(--brass)}
+.top{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px}
+#status{font-size:12px;color:var(--mute)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.balance{font-size:52px;font-weight:700;letter-spacing:-1px;line-height:1}
+.balance.neg{color:var(--bad)}
+.sub{color:var(--mute);font-size:13px;margin-top:6px}
+.banner{padding:10px 14px;border-radius:8px;background:rgba(255,107,107,.15);border:1px solid var(--bad);color:var(--bad);display:none}
+button,select,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 12px}
+button{cursor:pointer;background:var(--brass);color:#1a1405;border:0;font-weight:600}
+button.alt{background:transparent;color:var(--text);border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar{height:10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:4px 0 12px}
+.bar i{display:block;height:100%;background:var(--brass);width:0;transition:width .4s}
+.bar i.done{background:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.stats b{display:block;font-size:24px;line-height:1.2}
+.stats span{color:var(--mute);font-size:13px}
+.timer{font-size:40px;font-variant-numeric:tabular-nums;font-weight:600;margin:6px 0}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.item:first-of-type{border-top:0}
+.item small{display:block;color:var(--mute)}
+.log{max-height:260px;overflow-y:auto;font-size:13px}
+.log div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+input[type=number]{width:90px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--brass);color:#1a1405;padding:10px 16px;border-radius:8px;font-weight:600;display:none;max-width:90vw}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Tha Bank</h1><span id="status">Loading…</span></div>
+  <div class="banner" id="overdraft">Overdraft: gaming and reading passes are frozen until your balance is back above $0.</div>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Balance</h2>
+      <div class="balance" id="bal">$0</div>
+      <div class="sub" id="meta"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="danger" id="bankrupt">Fresh start</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Savings vault <span style="color:var(--mute);font-weight:400">(5% every Sunday night)</span></h2>
+      <div class="balance" id="vault" style="font-size:36px">$0</div>
+      <div class="row" style="margin-top:12px">
+        <input type="number" id="vamt" min="1" step="1" value="50" aria-label="Vault amount">
+        <button id="vdep">Deposit</button>
+        <button class="alt" id="vwd">Withdraw</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Study desk</h2>
+    <div class="row">
+      <select id="cat" aria-label="Study type">
+        <option value="std">Coursework, lectures, reading</option>
+        <option value="deep">Deep work (LeetCode, projects)</option>
+      </select>
+      <select id="len" aria-label="Block length">
+        <option value="25">25-min block</option>
+        <option value="50">50-min block</option>
+      </select>
+    </div>
+    <div class="sub" id="rate"></div>
+    <div class="timer" id="clock">00:00:00</div>
+    <div class="row">
+      <button id="start">Start session</button>
+      <button id="finish" disabled>Collect pay</button>
+      <button class="danger" id="quit" disabled>Quit early (−$20)</button>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="alt" id="logbtn">Log a finished block (offline study)</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 id="todayTitle">Today</h2>
+    <div class="stats">
+      <div><b id="tTime">0m</b><span>studied</span></div>
+      <div><b id="tBlocks">0</b><span>blocks finished</span></div>
+      <div><b id="tEarn">$0</b><span>earned</span></div>
+    </div>
+    <div class="row" style="justify-content:space-between"><span id="rentLbl">Rent: 45 min to break even</span><span class="sub" id="rentVal"></span></div>
+    <div class="bar"><i id="rentBar"></i></div>
+    <div class="row" style="justify-content:space-between"><span>Overtime unlocks at 2 hours</span><span class="sub" id="otVal"></span></div>
+    <div class="bar"><i id="otBar"></i></div>
+    <div class="sub">This section starts fresh every day at midnight.</div>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Reward store</h2>
+      <div id="store"></div>
+    </section>
+    <section class="panel">
+      <h2>Your passes</h2>
+      <div id="inv"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Backup</h2>
+    <div class="row">
+      <button id="export">Export backup</button>
+      <button class="alt" id="import">Import backup</button>
+      <input type="file" id="file" accept="application/json,.json" hidden>
+    </div>
+    <div class="sub">Your bank lives in this browser on this device. Export a file before clearing browser data, or to move your bank to another device. Importing replaces the current bank.</div>
+  </section>
+
+  <section class="panel">
+    <h2>Ledger</h2>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const KEY = "tha-bank-v1";
+const RENT = 60, WEEKEND_PASS = 80, QUIT_FEE = 20, DEBT_CAP = -300, START = 100;
+const ITEMS = [
+  {id:"game", name:"Gaming session", unit:"1 hour", cost:60, study:"45 min study"},
+  {id:"ri", name:"Reverend Insanity mini-session", unit:"3 chapters", cost:25, study:"about 19 min study"},
+  {id:"manga", name:"Manga arc or volume pass", unit:"15 chapters", cost:45, study:"about 34 min study"},
+  {id:"read", name:"General reading time", unit:"1 hour", cost:50, study:"about 38 min study"},
+  {id:"dayoff", name:"No-study day off", unit:"today, rent waived", cost:400, study:"5 hr study", big:true},
+  {id:"marathon", name:"Weekend gaming and reading marathon", unit:"one full Saturday", cost:640, study:"8 hr study", big:true}
+];
+let S = null, tick = null;
+
+const $ = id => document.getElementById(id);
+const money = n => (n<0?"-":"") + "$" + Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:Number.isInteger(+n.toFixed(2))?0:2,maximumFractionDigits:2});
+const r2 = n => Math.round(n*100)/100;
+const dkey = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const today = () => dkey(new Date());
+const isWeekend = d => d.getDay()===0 || d.getDay()===6;
+
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",2600)}
+function status(m,bad){const s=$("status");s.textContent=m;s.style.color=bad?"var(--bad)":"var(--mute)"}
+
+function fresh(){
+  const y = new Date(); y.setDate(y.getDate()-1);
+  return {balance:START, vault:0, lastSettled:dkey(y), study:{}, daily:{}, offDays:{}, inv:{}, log:[], timer:null};
+}
+function norm(s){
+  s.study = s.study||{}; s.daily = s.daily||{}; s.offDays = s.offDays||{}; s.inv = s.inv||{}; s.log = s.log||[];
+  s.vault = s.vault||0; s.timer = s.timer||null; return s;
+}
+function add(label, amt){
+  S.balance = r2(S.balance + amt);
+  S.log.unshift({t:Date.now(), label, amt:r2(amt)});
+  S.log = S.log.slice(0,80);
+}
+
+async function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    S = raw ? norm(JSON.parse(raw)) : fresh();
+    status("Saved on this device");
+  }catch(e){
+    S = fresh(); status("Browser storage is unavailable, so progress will not be kept. Export a backup often.", true);
+  }
+  settle(); await save(); render();
+}
+async function save(){
+  try{
+    localStorage.setItem(KEY, JSON.stringify(S));
+    S.lastSaved = Date.now();
+    status("Saved on this device");
+  }catch(e){ status("Save failed ("+e.name+"). Export a backup now.", true) }
+}
+
+/* Settle every full day since the last settlement: rent, weekend pass, overdraft interest, vault interest */
+function settle(){
+  const end = today(); let n = 0;
+  const d = new Date(S.lastSettled+"T12:00:00");
+  while(true){
+    d.setDate(d.getDate()+1);
+    const k = dkey(d); if(k >= end || n > 120) break;
+    if(!S.offDays[k]) add("Daily rent ("+k+")", -RENT);
+    if(d.getDay()===5) add("Weekend pass ("+k+")", -WEEKEND_PASS);
+    if(S.balance<0){ add("Overdraft interest ("+k+")", r2(S.balance*0.10)) }
+    if(d.getDay()===0 && S.vault>0){ const i=r2(S.vault*0.05); S.vault=r2(S.vault+i); S.log.unshift({t:Date.now(),label:"Vault interest ("+k+")",amt:0,note:"+"+money(i)}) }
+    if(S.balance<DEBT_CAP) S.balance = DEBT_CAP;
+    S.lastSettled = k; n++;
+  }
+}
+
+/* Block pay table: [25-min, 50-min] */
+const PAY = {base:{25:35,50:75}, weekend:{25:45,50:95}, ot:{25:50,50:110}};
+function tier(cat){
+  const before = S.study[today()]||0;
+  if(cat==="deep" || before>=120) return "ot";
+  return isWeekend(new Date()) ? "weekend" : "base";
+}
+const TIER_NAME = {base:"base rate", weekend:"weekend shift", ot:"overtime"};
+function pay(len, cat){
+  const t = tier(cat), amt = PAY[t][len];
+  S.study[today()] = r2((S.study[today()]||0)+len);
+  const dd = S.daily[today()] || (S.daily[today()] = {blocks:0, earned:0});
+  dd.blocks++; dd.earned = r2(dd.earned+amt);
+  add(len+"-min block, "+TIER_NAME[t], amt);
+  if(S.balance<DEBT_CAP) S.balance = DEBT_CAP;
+  toast("Earned "+money(amt)+" ("+TIER_NAME[t]+")");
+}
+
+/* Actions */
+$("start").onclick = async()=>{ S.timer={start:Date.now(),cat:$("cat").value,len:+$("len").value}; await save(); render() };
+$("finish").onclick = async()=>{
+  if(!S.timer) return;
+  if((Date.now()-S.timer.start)/60000 < S.timer.len) return toast("Block is not finished yet");
+  pay(S.timer.len, S.timer.cat); S.timer=null; await save(); render();
+};
+$("quit").onclick = async()=>{
+  if(!S.timer) return;
+  const done=(Date.now()-S.timer.start)/60000 >= S.timer.len;
+  S.timer=null; if(done){ await save(); render(); return toast("Block discarded") }
+  add("Session quit fee", -QUIT_FEE); await save(); render(); toast("Quit fee charged: $20");
+};
+$("logbtn").onclick = async()=>{
+  pay(+$("len").value, $("cat").value); await save(); render();
+};
+$("vdep").onclick = async()=>{
+  const a = parseFloat($("vamt").value); if(!(a>0)) return;
+  if(a>S.balance) return toast("Not enough balance");
+  S.balance=r2(S.balance-a); S.vault=r2(S.vault+a);
+  S.log.unshift({t:Date.now(),label:"Vault deposit",amt:-a}); await save(); render();
+};
+$("vwd").onclick = async()=>{
+  const a = parseFloat($("vamt").value); if(!(a>0)) return;
+  if(a>S.vault) return toast("Not enough in the vault");
+  S.vault=r2(S.vault-a); S.balance=r2(S.balance+a);
+  S.log.unshift({t:Date.now(),label:"Vault withdrawal",amt:a}); await save(); render();
+};
+$("bankrupt").onclick = async()=>{
+  if(S.balance>=0) return toast("Fresh start only works when you are in debt");
+  if(!confirm("Reset your debt to $0? This is logged.")) return;
+  S.balance=0; S.log.unshift({t:Date.now(),label:"Bankruptcy: fresh start",amt:0}); await save(); render();
+};
+async function buy(id){
+  const it = ITEMS.find(i=>i.id===id);
+  if(S.balance<0) return toast("Passes are frozen while you are in overdraft");
+  if(S.balance<it.cost) return toast("Need "+money(it.cost-S.balance)+" more");
+  add("Bought: "+it.name, -it.cost);
+  if(id==="dayoff"){
+    S.offDays[today()]=true;
+    S.log.unshift({t:Date.now(),label:"Day off active: today's rent waived",amt:0});
+    // day off applies to today; rent for today is skipped at midnight
+  } else S.inv[id]=(S.inv[id]||0)+1;
+  await save(); render();
+}
+async function use(id){
+  if(!S.inv[id]) return;
+  S.inv[id]--; const it=ITEMS.find(i=>i.id===id);
+  S.log.unshift({t:Date.now(),label:"Used: "+it.name,amt:0}); await save(); render();
+}
+
+function render(){
+  if(!S) return;
+  const b=$("bal"); b.textContent=money(S.balance); b.classList.toggle("neg",S.balance<0);
+  $("overdraft").style.display = S.balance<0?"block":"none";
+  $("vault").textContent=money(S.vault);
+  const mins = S.study[today()]||0, dd = S.daily[today()]||{blocks:0,earned:0};
+  $("todayTitle").textContent = "Today, "+new Date().toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});
+  $("tTime").textContent = (mins>=60?Math.floor(mins/60)+"h ":"")+Math.round(mins%60)+"m";
+  $("tBlocks").textContent = dd.blocks;
+  $("tEarn").textContent = money(dd.earned);
+  const off = !!S.offDays[today()];
+  $("rentLbl").textContent = off ? "Day off active: rent waived" : (mins>=45 ? "Rent covered" : "Rent: "+Math.ceil(45-mins)+" min left to break even");
+  $("rentVal").textContent = Math.min(Math.round(mins),45)+" / 45 min";
+  $("rentBar").style.width = (off?100:Math.min(100,mins/45*100))+"%"; $("rentBar").classList.toggle("done",off||mins>=45);
+  $("otVal").textContent = Math.min(Math.round(mins),120)+" / 120 min";
+  $("otBar").style.width = Math.min(100,mins/120*100)+"%"; $("otBar").classList.toggle("done",mins>=120);
+  const nextRentIn = "Rent of $60 is deducted at midnight. Break-even is 45 min per day.";
+  $("meta").textContent = nextRentIn + (S.balance<0?" Debt cap: $300.":"");
+  const wk=isWeekend(new Date());
+  const t = tier($("cat").value), L = +$("len").value;
+  $("rate").textContent = "Next "+L+"-min block pays "+money(PAY[t][L])+" ("+TIER_NAME[t]+"). Overtime starts after 2 hours of study today.";
+  const running=!!S.timer;
+  $("start").disabled=running; $("finish").disabled=!running; $("quit").disabled=!running;
+  if(running){ $("cat").value=S.timer.cat; $("len").value=S.timer.len }
+  $("cat").disabled=running; $("len").disabled=running;
+  $("store").innerHTML = ITEMS.map(i=>`<div class="item"><div>${i.name}<small>${i.unit}, ${i.study}</small></div><button data-buy="${i.id}" ${S.balance<i.cost||S.balance<0?"disabled":""}>${money(i.cost)}</button></div>`).join("");
+  const have = ITEMS.filter(i=>S.inv[i.id]>0);
+  $("inv").innerHTML = have.length ? have.map(i=>`<div class="item"><div>${i.name} × ${S.inv[i.id]}<small>${i.unit}</small></div><button class="alt" data-use="${i.id}">Use</button></div>`).join("") : `<div class="sub">No passes yet. Study first, then buy one in the store.</div>`;
+  $("log").innerHTML = S.log.length ? S.log.map(l=>`<div><span>${new Date(l.t).toLocaleDateString(undefined,{month:"short",day:"numeric"})} · ${l.label}</span><span class="${l.amt>0?"pos":l.amt<0?"neg":""}">${l.note||(l.amt?(l.amt>0?"+":"")+money(l.amt):"")}</span></div>`).join("") : `<div class="sub">No activity yet.</div>`;
+  document.querySelectorAll("[data-buy]").forEach(x=>x.onclick=()=>buy(x.dataset.buy));
+  document.querySelectorAll("[data-use]").forEach(x=>x.onclick=()=>use(x.dataset.use));
+  clearInterval(tick);
+  const upd=()=>{
+    const total=(S.timer?S.timer.len:+$("len").value)*60;
+    const s=S.timer?Math.max(0,total-Math.floor((Date.now()-S.timer.start)/1000)):total;
+    $("clock").textContent=[Math.floor(s/60),s%60].map(v=>String(v).padStart(2,"0")).join(":");
+    if(S.timer){ const done=s===0; $("finish").disabled=!done; $("quit").textContent=done?"Discard block":"Quit early (−$20)" } };
+  upd(); if(running) tick=setInterval(upd,1000);
+}
+let shownDay = today();
+setInterval(async()=>{ if(S && today()!==shownDay){ shownDay=today(); settle(); await save(); render(); toast("New day: study tracker reset") } },30000);
+$("export").onclick = ()=>{
+  const blob = new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "tha-bank-"+today()+".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  toast("Backup downloaded");
+};
+$("import").onclick = ()=>$("file").click();
+$("file").onchange = async e=>{
+  const f = e.target.files[0]; e.target.value=""; if(!f) return;
+  try{
+    const d = JSON.parse(await f.text());
+    if(typeof d.balance!=="number" || !d.lastSettled) throw new Error("not a bank file");
+    if(!confirm("Replace your current bank with this backup (balance "+money(d.balance)+")?")) return;
+    S = norm(d); settle(); await save(); render(); toast("Backup restored");
+  }catch(err){ toast("Could not import: "+err.message) }
+};
+["cat","len"].forEach(id=>$(id).onchange=render);
+load();
+</script>
+</body>
+</html>
